@@ -1658,7 +1658,7 @@ LightmapGI::BakeError LightmapGI::bake(Node *p_from_node, String p_image_data_pa
 		LocalVector<BSPNode> bsp_nodes;
 		LocalVector<int32_t> planes_tested;
 		planes_tested.resize(bsp_planes.size());
-		for (int &index : planes_tested) {
+		for (int32_t &index : planes_tested) {
 			index = 0x7FFFFFFF;
 		}
 

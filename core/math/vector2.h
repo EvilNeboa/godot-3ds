@@ -347,6 +347,10 @@ constexpr Vector2 operator*(int64_t p_scalar, const Vector2 &p_vec) {
 	return p_vec * p_scalar;
 }
 
+constexpr Vector2 operator*(Math::int_alt_t p_scalar, const Vector2 &p_vec) {
+	return p_vec * (real_t)p_scalar;
+}
+
 typedef Vector2 Size2;
 typedef Vector2 Point2;
 

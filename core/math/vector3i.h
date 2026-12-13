@@ -260,6 +260,10 @@ constexpr Vector3i operator*(int64_t p_scalar, const Vector3i &p_vector) {
 	return p_vector * p_scalar;
 }
 
+constexpr Vector3i operator*(Math::int_alt_t p_scalar, const Vector3i &p_vector) {
+	return p_vector * (int32_t)p_scalar;
+}
+
 constexpr Vector3i operator*(float p_scalar, const Vector3i &p_vector) {
 	return p_vector * p_scalar;
 }

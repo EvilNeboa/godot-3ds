@@ -256,6 +256,28 @@ struct HashMapHasherDefaultImpl<int32_t> {
 };
 
 template <>
+struct HashMapHasherDefaultImpl<Math::uint_alt_t> {
+	static _FORCE_INLINE_ uint32_t hash(const Math::uint_alt_t p_int) {
+		if constexpr (sizeof(Math::uint_alt_t) > 4) {
+			return hash_one_uint64(uint64_t(p_int));
+		} else {
+			return hash_fmix32(uint32_t(p_int));
+		}
+	}
+};
+
+template <>
+struct HashMapHasherDefaultImpl<Math::int_alt_t> {
+	static _FORCE_INLINE_ uint32_t hash(const Math::int_alt_t p_int) {
+		if constexpr (sizeof(Math::int_alt_t) > 4) {
+			return hash_one_uint64(uint64_t(p_int));
+		} else {
+			return hash_fmix32(uint32_t(p_int));
+		}
+	}
+};
+
+template <>
 struct HashMapHasherDefaultImpl<uint16_t> {
 	static _FORCE_INLINE_ uint32_t hash(const uint16_t p_int) { return hash_fmix32(uint32_t(p_int)); }
 };

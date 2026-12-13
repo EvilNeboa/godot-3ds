@@ -172,7 +172,7 @@ static const uint8_t MONTH_DAYS_TABLE[2][12] = {
 		} \
 		/* Set the variables from the contents of the string. */ \
 		if (has_date) { \
-			PackedInt32Array array = date.split_ints("-", false); \
+			Vector<int> array = date.split_ints("-", false); \
 			ERR_FAIL_COND_V_MSG(array.size() < 3, ret, "Invalid ISO 8601 date string."); \
 			year = array[0]; \
 			month = (Month)array[1]; \
@@ -183,7 +183,7 @@ static const uint8_t MONTH_DAYS_TABLE[2][12] = {
 			} \
 		} \
 		if (has_time) { \
-			PackedInt32Array array = time.split_ints(":", false); \
+			Vector<int> array = time.split_ints(":", false); \
 			ERR_FAIL_COND_V_MSG(array.size() < 3, ret, "Invalid ISO 8601 time string."); \
 			hour = array[0]; \
 			minute = array[1]; \

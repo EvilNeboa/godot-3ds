@@ -324,7 +324,7 @@ void SphereOccluder3D::_update_arrays(PackedVector3Array &r_vertices, PackedInt3
 
 	r_indices.resize((RINGS + 1) * RADIAL_SEGMENTS * 6);
 	int idx_i = 0;
-	int *idx_ptr = r_indices.ptrw();
+	int32_t *idx_ptr = r_indices.ptrw();
 
 	int current_row = 0;
 	int previous_row = 0;
@@ -568,7 +568,7 @@ void OccluderInstance3D::_bake_surface(const Transform3D &p_transform, Array p_s
 
 	int index_offset = r_indices.size();
 	r_indices.resize(index_offset + indices.size());
-	int *idx_ptr = r_indices.ptrw();
+	int32_t *idx_ptr = r_indices.ptrw();
 	for (int j = 0; j < indices.size(); j++) {
 		idx_ptr[index_offset + j] = vertex_offset + indices[j];
 	}

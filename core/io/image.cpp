@@ -2999,9 +2999,10 @@ int Image::get_image_required_mipmaps(int p_width, int p_height, Format p_format
 
 Size2i Image::get_image_mipmap_size(int p_width, int p_height, Format p_format, int p_mipmap) {
 	int mm;
-	Size2i ret;
-	_get_dst_image_size(p_width, p_height, p_format, mm, p_mipmap, &ret.x, &ret.y);
-	return ret;
+	int w = 0;
+	int h = 0;
+	_get_dst_image_size(p_width, p_height, p_format, mm, p_mipmap, &w, &h);
+	return Size2i(w, h);
 }
 
 int64_t Image::get_image_mipmap_offset(int p_width, int p_height, Format p_format, int p_mipmap) {

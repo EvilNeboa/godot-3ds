@@ -641,7 +641,7 @@ void FileDialog::deselect_all() {
 }
 
 int FileDialog::_get_selected_file_idx() {
-	const PackedInt32Array selected = file_list->get_selected_items();
+	const auto selected = file_list->get_selected_items();
 	return selected.is_empty() ? -1 : selected[0];
 }
 

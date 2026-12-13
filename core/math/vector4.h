@@ -316,5 +316,9 @@ constexpr Vector4 operator*(int64_t p_scalar, const Vector4 &p_vec) {
 	return p_vec * p_scalar;
 }
 
+constexpr Vector4 operator*(Math::int_alt_t p_scalar, const Vector4 &p_vec) {
+	return p_vec * (real_t)p_scalar;
+}
+
 template <>
 struct is_zero_constructible<Vector4> : std::true_type {};

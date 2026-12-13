@@ -448,7 +448,7 @@ static Vector<T> _remap_array(Vector<T> p_array, const Vector<uint32_t> &p_remap
 	ERR_FAIL_COND_V(p_array.size() % p_remap.size() != 0, p_array);
 	int num_elements = p_array.size() / p_remap.size();
 	T *data = p_array.ptrw();
-	SurfaceTool::remap_vertex_func(data, data, p_remap.size(), sizeof(T) * num_elements, p_remap.ptr());
+	SurfaceTool::remap_vertex_func(data, data, p_remap.size(), sizeof(T) * num_elements, (const unsigned int *)p_remap.ptr());
 	p_array.resize(p_vertex_count * num_elements);
 	return p_array;
 }
@@ -510,7 +510,7 @@ void ImporterMesh::optimize_indices() {
 		}
 
 		// Optimize indices for vertex cache to establish final triangle order.
-		int *indices_ptr = indices.ptrw();
+		int32_t *indices_ptr = indices.ptrw();
 		SurfaceTool::optimize_vertex_cache_func((unsigned int *)indices_ptr, (const unsigned int *)indices_ptr, index_count, vertex_count);
 		surfaces.write[i].arrays[RSE::ARRAY_INDEX] = indices;
 
@@ -524,23 +524,29 @@ void ImporterMesh::optimize_indices() {
 		// and is important to optimize for vertex fetch (all GPUs) and shading (Mali GPUs)
 		PackedInt32Array merged_indices;
 		for (int j = surfaces[i].lods.size() - 1; j >= 0; --j) {
-			merged_indices.append_array(surfaces[i].lods[j].indices);
+			const Vector<int> &lod_indices = surfaces[i].lods[j].indices;
+			int old_size = merged_indices.size();
+			merged_indices.resize(old_size + lod_indices.size());
+			int32_t *dst = merged_indices.ptrw() + old_size;
+			for (int k = 0; k < lod_indices.size(); ++k) {
+				dst[k] = lod_indices[k];
+			}
 		}
 		merged_indices.append_array(indices);
 
 		// Generate remap array that establishes optimal vertex order according to the order of indices above.
 		Vector<uint32_t> remap;
 		remap.resize(vertex_count);
-		unsigned int new_vertex_count = SurfaceTool::optimize_vertex_fetch_remap_func(remap.ptrw(), (const unsigned int *)merged_indices.ptr(), merged_indices.size(), vertex_count);
+		unsigned int new_vertex_count = SurfaceTool::optimize_vertex_fetch_remap_func((unsigned int *)remap.ptrw(), (const unsigned int *)merged_indices.ptr(), merged_indices.size(), vertex_count);
 
 		// We need to remap all vertex and index arrays in lockstep according to the remap.
-		SurfaceTool::remap_index_func((unsigned int *)indices_ptr, (const unsigned int *)indices_ptr, index_count, remap.ptr());
+		SurfaceTool::remap_index_func((unsigned int *)indices_ptr, (const unsigned int *)indices_ptr, index_count, (const unsigned int *)remap.ptr());
 		surfaces.write[i].arrays[RSE::ARRAY_INDEX] = indices;
 
 		for (int j = 0; j < surfaces[i].lods.size(); ++j) {
 			Surface::LOD &lod = surfaces.write[i].lods.write[j];
 			int *lod_indices_ptr = lod.indices.ptrw();
-			SurfaceTool::remap_index_func((unsigned int *)lod_indices_ptr, (const unsigned int *)lod_indices_ptr, lod.indices.size(), remap.ptr());
+			SurfaceTool::remap_index_func((unsigned int *)lod_indices_ptr, (const unsigned int *)lod_indices_ptr, lod.indices.size(), (const unsigned int *)remap.ptr());
 		}
 
 		_remap_arrays(surfaces.write[i].arrays, remap, new_vertex_count);
@@ -606,7 +612,7 @@ void ImporterMesh::generate_lods(float p_normal_merge_angle, Array p_bone_transf
 		ERR_FAIL_COND_MSG(index_count % 3 != 0, "ImporterMesh::generate_lods: Indexed triangle meshes MUST have an index array with a size that is a multiple of 3, but got " + itos(index_count) + " indices. Cannot generate LODs for this invalid mesh.");
 
 		const Vector3 *vertices_ptr = vertices.ptr();
-		const int *indices_ptr = indices.ptr();
+		const int32_t *indices_ptr = indices.ptr();
 
 		if (normals.is_empty()) {
 			normals.resize(index_count);
@@ -788,7 +794,7 @@ void ImporterMesh::generate_lods(float p_normal_merge_angle, Array p_bone_transf
 			float step_error = 0.0f;
 			size_t new_index_count = SurfaceTool::simplify_with_attrib_func(
 					(unsigned int *)new_indices.ptrw(),
-					(const uint32_t *)current_indices.ptr(), current_index_count,
+					(const unsigned int *)current_indices.ptr(), current_index_count,
 					merged_vertices_f32.ptr(), merged_vertex_count,
 					sizeof(float) * 3, // Vertex stride
 					merged_attribs_ptr,
@@ -815,7 +821,10 @@ void ImporterMesh::generate_lods(float p_normal_merge_angle, Array p_bone_transf
 			current_error = MAX(current_error * 1.5f, step_error);
 
 			new_indices.resize(new_index_count);
-			current_indices = new_indices;
+			current_indices.resize(new_index_count);
+			for (size_t j = 0; j < new_index_count; j++) {
+				current_indices[j] = new_indices[j];
+			}
 
 			if (new_index_count == 0 || (new_index_count >= current_index_count * 0.75f)) {
 				print_verbose("  LOD stop: got " + itos(new_index_count / 3) + " triangles when asking for " + itos(target_index_count / 3));
@@ -829,7 +838,7 @@ void ImporterMesh::generate_lods(float p_normal_merge_angle, Array p_bone_transf
 
 			// We need to remap the LOD indices back to the original vertex array; note that we already copied new_indices into current_indices for subsequent iteration.
 			{
-				int *ptrw = new_indices.ptrw();
+				int32_t *ptrw = new_indices.ptrw();
 				for (unsigned int j = 0; j < new_index_count; j++) {
 					ptrw[j] = vertex_inverse_remap[ptrw[j]];
 				}
@@ -837,7 +846,10 @@ void ImporterMesh::generate_lods(float p_normal_merge_angle, Array p_bone_transf
 
 			Surface::LOD lod;
 			lod.distance = MAX(current_error * scale, CMP_EPSILON2);
-			lod.indices = new_indices;
+			lod.indices.resize(new_index_count);
+			for (size_t j = 0; j < new_index_count; j++) {
+				lod.indices.write[j] = new_indices[j];
+			}
 			surfaces.write[i].lods.push_back(lod);
 
 			print_verbose("  LOD " + itos(surfaces.write[i].lods.size()) + ": " + itos(new_index_count / 3) + " triangles, error " + rtos(current_error) + " (step error " + rtos(step_error) + ")");

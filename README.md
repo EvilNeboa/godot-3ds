@@ -1,3 +1,114 @@
+## DISCLAIMER IA USAGE.
+This was coded with heavy use of Gemini 4 Neon. All the libraries used and listed below deserve the real credit. I'm a developer who had never used AI before this and built this as an experiment because current job postings all require using it, and it felt like a project that could help the community while letting me learn something by using it. I don't support using generative AI for artistic purposes at all. Whether for generating images, video, audio, or any artistic work.
+
+## Nintendo 3DS Port — Building from Source
+
+This fork adds a Nintendo 3DS homebrew platform backend (`platform/3ds/`) powered by `libctru`, `citro3d`, and `citro2d`.
+
+To use it you will need to compile the editor with the new dependencies and the export templates.
+
+### Extra Dependencies
+
+In addition to [Godot's standard build dependencies](https://docs.godotengine.org/en/latest/engine_details/development/compiling/) (Python 3, SCons, and a host C++ compiler), building the Nintendo 3DS export templates and exporting `.3dsx` packages requires **devkitPro** with the **`3ds-dev`** package group (which provides `devkitARM`, `libctru`, `citro3d`, `citro2d`, `picasso`, and `3dstools`).
+
+Follow the official [devkitPro Getting Started](https://devkitpro.org/wiki/Getting_Started) and [devkitPro pacman](https://devkitpro.org/wiki/devkitPro_pacman) guides to install devkitPro's standalone package manager (`dkp-pacman`, which works across Linux distributions — Debian, Ubuntu, Fedora, openSUSE, etc. — and macOS; it is separate from Arch's system `pacman`):
+
+- **Linux (Debian, Ubuntu, Fedora, etc.) & macOS:** Install devkitPro's `dkp-pacman` (`.deb` / installer script on Linux, `.pkg` on macOS) and run:
+  ```bash
+  sudo dkp-pacman -S 3ds-dev
+  ```
+- **Arch Linux:** Add the devkitPro repository to `/etc/pacman.conf` as documented on the [devkitPro pacman wiki](https://devkitpro.org/wiki/devkitPro_pacman) and run:
+  ```bash
+  sudo pacman -S 3ds-dev
+  ```
+- **Windows:** Run the [devkitPro Graphical Installer](https://github.com/devkitPro/installer/releases) and select **3DS Development** during setup.
+- **Environment variables:** Ensure `DEVKITPRO` (e.g. `/opt/devkitpro`, `~/devkitpro`, or `C:/devkitPro`) and `DEVKITARM` (`$DEVKITPRO/devkitARM`) are set, or pass `devkitpro_path=/path/to/devkitpro` directly to SCons.
+
+### Building the Godot Editor (with 3DS Export Support)
+
+- **Linux:**
+  ```bash
+  scons platform=linuxbsd target=editor -j$(nproc)
+  ```
+- **macOS:**
+  ```bash
+  scons platform=macos target=editor -j$(sysctl -n hw.ncpu)
+  ```
+- **Windows:**
+  ```cmd
+  scons platform=windows target=editor -j%NUMBER_OF_PROCESSORS%
+  ```
+
+### Building Nintendo 3DS Export Templates
+
+Four SCons profiles are provided under `platform/3ds/`. Use `target=template_debug` (includes bottom-screen debug console output) or `target=template_release` (smaller, optimized for distribution):
+
+- **2D Simple** (lightweight 2D + 2D physics; no advanced GUI, no FreeType/MSDF/Brotli/SVG — bitmap `.fnt` fonts):
+  ```bash
+  scons platform=3ds profile=platform/3ds/3ds_2d_simple_profile.py target=template_release -j$(nproc)
+  ```
+- **3D Simple** (lightweight 2D + 3D + 3D physics; no CSG, no advanced GUI or vector text):
+  ```bash
+  scons platform=3ds profile=platform/3ds/3ds_3d_simple_profile.py target=template_release -j$(nproc)
+  ```
+- **2D Complete** (2D + advanced GUI, FreeType, MSDF, Brotli default font, SVG, deprecated APIs):
+  ```bash
+  scons platform=3ds profile=platform/3ds/3ds_2d_profile.py target=template_release -j$(nproc)
+  ```
+- **3D Complete** (full 2D + 3D + 3D physics + CSG + advanced GUI + text):
+  ```bash
+  scons platform=3ds profile=platform/3ds/3ds_3d_profile.py target=template_release -j$(nproc)
+  ```
+
+*(On Windows replace `-j$(nproc)` with `-j%NUMBER_OF_PROCESSORS%`; on macOS use `-j$(sysctl -n hw.ncpu)`.)*
+
+Compiled templates are written to `bin/godot.3ds.template_<debug|release>.arm32.nothreads.elf` (alongside a standalone `.3dsx`). When exporting from the Godot Editor with RomFS embedding enabled, select the `.elf` file as the **Custom Template** and make sure `3dsxtool` and `smdhtool` (from `3dstools`) are available via `DEVKITPRO` or **Editor Settings → Export → 3DS → 3dsxtool Path**.
+
+### Project Setup (Screen Resolution & Bottom Touchscreen)
+
+Things that work: rendering on both screens, touch controls, 2D and 3D rendering, mesh animations, environment, basic lighting (directional light), general controls, text fonts...
+
+#### 1. Setting the Window Resolution
+
+The Nintendo 3DS has two screens with different native resolutions:
+- **Top screen (main window):** `400 × 240`
+- **Bottom screen (touchscreen):** `320 × 240`
+
+For 1:1 pixel-accurate rendering and best performance on the main (top) screen, configure your project in **Project Settings → Display → Window → Size**:
+- **Viewport Width:** `400`
+- **Viewport Height:** `240`
+
+*(If your game targets a larger base resolution, configure **Stretch → Mode** to `canvas_items` or `viewport` and **Stretch → Aspect** to `keep` / `expand` so Godot scales it into the `400 × 240` top screen.)*
+
+#### 2. Rendering on the Bottom Screen & Handling Touch Input
+
+By default, only the top screen renders Godot's main viewport (in `template_debug`, the bottom screen displays the debug log console). To render Godot scenes/UI on the **320 × 240 bottom screen**:
+
+1. Disable embedded subwindows in **Project Settings → Display → Window → Subwindows**:
+   - Uncheck **Embed Subwindows** (`display/window/subwindows/embed_subwindows = false`).
+2. Add a **`Window`** node to your scene and configure it as a native secondary window:
+   - **`size`**: `Vector2i(320, 240)`
+   - **`force_native`**: `true`
+   - **`visible`**: `true`
+3. Put any 2D/UI (or 3D) nodes you want on the bottom screen as children of that `Window`. The first native subwindow automatically binds to the 3DS bottom screen (only one secondary native window is supported).
+
+**Touchscreen input:**
+- Stylus touches generate standard Godot `InputEventScreenTouch` and `InputEventScreenDrag` events (finger index `0`, coordinates in `0..319 × 0..239`).
+- When the bottom-screen `Window` is active, touch events are automatically routed to it; otherwise they are dispatched to the main window.
+- For UI nodes (`Button`, `Slider`, etc.) or mouse-based scripts to respond to the stylus automatically, enable **Project Settings → Input Devices → Pointing → Emulate Mouse From Touch** (`input_devices/pointing/emulate_mouse_from_touch = true`).
+
+
+### Nintendo 3DS Toolchain & Library Credits
+
+This port builds on top of the open-source [devkitPro](https://devkitpro.org/) Nintendo 3DS ecosystem (see [COPYRIGHT.txt](COPYRIGHT.txt) for full license texts):
+
+- **[libctru](https://github.com/devkitPro/libctru)**, **[citro3d](https://github.com/devkitPro/citro3d)**, and **[citro2d](https://github.com/devkitPro/citro2d)** — Zlib License (linked into 3DS export templates).
+- **[picasso](https://github.com/devkitPro/picasso)** — MIT/Expat License (external PICA200 shader assembler used at build time).
+- **[3dstools](https://github.com/devkitPro/3dstools)** (`3dsxtool`, `smdhtool`) — GPL-3.0 License (external packaging tools invoked at build/export time, not linked into engine binaries).
+- **[devkitARM](https://devkitpro.org/)** — GCC/binutils/newlib cross-compilation toolchain.
+
+---
+
 # Godot Engine
 
 <p align="center">

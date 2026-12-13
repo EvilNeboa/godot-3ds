@@ -163,7 +163,16 @@ Vector<int> TileMap::_get_tile_map_data_using_compatibility_format(int p_layer) 
 }
 
 void TileMap::_set_layer_tile_data(int p_layer, const PackedInt32Array &p_data) {
+#ifdef INT32_IS_DISTINCT_FROM_INT
+	Vector<int> data_int;
+	data_int.resize(p_data.size());
+	for (int i = 0; i < p_data.size(); i++) {
+		data_int.write[i] = (int)p_data[i];
+	}
+	_set_tile_map_data_using_compatibility_format(p_layer, format, data_int);
+#else
 	_set_tile_map_data_using_compatibility_format(p_layer, format, p_data);
+#endif
 }
 
 void TileMap::_notification(int p_what) {

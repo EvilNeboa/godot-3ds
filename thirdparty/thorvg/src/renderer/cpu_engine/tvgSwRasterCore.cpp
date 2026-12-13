@@ -73,7 +73,7 @@ void cRasterGaussianFilterRow(uint8_t* dst, const uint8_t* src, int32_t w, int32
 
     // initial accumulation
     for (int x = l; x < r; ++x) {
-        auto id = tvg::clamp(x, 0, end) * 4;
+        auto id = tvg::clamp<int32_t>(x, 0, end) * 4;
         acc[0] += src[id++];
         acc[1] += src[id++];
         acc[2] += src[id++];
@@ -81,8 +81,8 @@ void cRasterGaussianFilterRow(uint8_t* dst, const uint8_t* src, int32_t w, int32
     }
     // perform filtering
     for (int x = 0; x < w; ++x, ++r, ++l) {
-        auto rid = tvg::clamp(r, 0, end) * 4;
-        auto lid = tvg::clamp(l, 0, end) * 4;
+        auto rid = tvg::clamp<int32_t>(r, 0, end) * 4;
+        auto lid = tvg::clamp<int32_t>(l, 0, end) * 4;
         acc[0] += src[rid++] - src[lid++];
         acc[1] += src[rid++] - src[lid++];
         acc[2] += src[rid++] - src[lid++];

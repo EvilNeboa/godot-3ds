@@ -48,7 +48,7 @@ SurfaceTool::GenerateTangentsFunc SurfaceTool::generate_tangents_func = nullptr;
 void SurfaceTool::strip_mesh_arrays(PackedVector3Array &r_vertices, PackedInt32Array &r_indices) {
 	ERR_FAIL_COND_MSG(!generate_remap_func || !remap_vertex_func || !remap_index_func, "Meshoptimizer library is not initialized.");
 
-	Vector<uint32_t> remap;
+	Vector<unsigned int> remap;
 	remap.resize(r_vertices.size());
 	uint32_t new_vertex_count = generate_remap_func(remap.ptrw(), (unsigned int *)r_indices.ptr(), r_indices.size(), r_vertices.ptr(), r_vertices.size(), sizeof(Vector3));
 	remap_vertex_func(r_vertices.ptrw(), r_vertices.ptr(), r_vertices.size(), sizeof(Vector3), remap.ptr());
@@ -56,7 +56,7 @@ void SurfaceTool::strip_mesh_arrays(PackedVector3Array &r_vertices, PackedInt32A
 	remap_index_func((unsigned int *)r_indices.ptrw(), (unsigned int *)r_indices.ptr(), r_indices.size(), remap.ptr());
 
 	AHashMap<const int *, bool, TriangleHasher, TriangleHasher> found_triangles;
-	int *idx_ptr = r_indices.ptrw();
+	int *idx_ptr = reinterpret_cast<int *>(r_indices.ptrw());
 
 	int filtered_indices_count = 0;
 	for (int i = 0; i < r_indices.size() / 3; i++) {

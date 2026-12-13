@@ -1,4 +1,4 @@
-## DISCLAIMER IA USAGE.
+## DISCLAIMER AI USAGE.
 This was coded with heavy use of Gemini 4 Neon. All the libraries used and listed below deserve the real credit. I'm a developer who had never used AI before this and built this as an experiment because current job postings all require using it, and it felt like a project that could help the community while letting me learn something by using it. I don't support using generative AI for artistic purposes at all. Whether for generating images, video, audio, or any artistic work.
 
 ## Nintendo 3DS Port — Building from Source

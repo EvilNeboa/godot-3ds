@@ -787,6 +787,30 @@ struct VariantInternalAccessor<PackedByteArray> : _VariantInternalAccessorPacked
 template <>
 struct VariantInternalAccessor<PackedInt32Array> : _VariantInternalAccessorPackedArrayRef<int32_t> {};
 
+#ifdef INT32_IS_DISTINCT_FROM_INT
+template <>
+struct VariantInternalAccessor<Vector<int>> {
+	static _FORCE_INLINE_ Vector<int> get(const Variant *p_variant) {
+		const PackedInt32Array *from = VariantInternal::get_int32_array(p_variant);
+		Vector<int> ret;
+		int s = from->size();
+		ret.resize(s);
+		for (int i = 0; i < s; i++) {
+			ret.write[i] = (int)(*from)[i];
+		}
+		return ret;
+	}
+	static _FORCE_INLINE_ void set(Variant *r_variant, const Vector<int> &p_value) {
+		PackedInt32Array *dst = VariantInternal::get_int32_array(r_variant);
+		int s = p_value.size();
+		dst->resize(s);
+		for (int i = 0; i < s; i++) {
+			dst->write[i] = (int32_t)p_value[i];
+		}
+	}
+};
+#endif
+
 template <>
 struct VariantInternalAccessor<PackedInt64Array> : _VariantInternalAccessorPackedArrayRef<int64_t> {};
 

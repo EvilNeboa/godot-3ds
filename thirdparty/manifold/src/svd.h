@@ -104,6 +104,9 @@ inline void JacobiConjugation(const int32_t x, const int32_t y, const int32_t z,
   double scale = 1.0 / (g.ch * g.ch + g.sh * g.sh);
   double a = (g.ch * g.ch - g.sh * g.sh) * scale;
   double b = 2.0 * g.sh * g.ch * scale;
+#ifdef _S
+#undef _S
+#endif
   Symmetric3x3 _S = S;
   // perform conjugation S = Q'*S*Q
   S.m_00 = a * (a * _S.m_00 + b * _S.m_10) + b * (a * _S.m_10 + b * _S.m_11);

@@ -1,0 +1,111 @@
+; Godot Nintendo 3DS PICA200 3D Vertex Shader (with Hardware Fragment Lighting)
+; Inputs:
+;   v0: position (float3)
+;   v1: normal   (float3)
+;   v2: uv       (float2)
+;   v3: color    (ubyte4, 0..255)
+
+; Uniforms
+.fvec projection[4]
+.fvec modelView[4]
+.fvec normalMtx[3]
+.fvec shadowMtx[3]
+.fvec albedoColor
+.fvec uvTransform
+
+; Constants: (0.0, 1.0, 0.5, 1/255) and epsilon
+.constf myconst(0.0, 1.0, 0.5, 0.003921568627)
+.constf epsconst(0.0001, 0.0, 0.0, 0.0)
+.alias  zeros  myconst.xxxx
+.alias  ones   myconst.yyyy
+.alias  half   myconst.zzzz
+.alias  inv255 myconst.wwww
+.alias  eps    epsconst.xxxx
+
+; Outputs
+.out outpos   position
+.out outtc0   texcoord0
+.out outtc0w  texcoord0w
+.out outtc1   texcoord1
+.out outclr   color
+.out outview  view
+.out outnq    normalquat
+
+; Inputs
+.alias inpos v0
+.alias innrm v1
+.alias inuv  v2
+.alias incol v3
+
+.proc main
+	; Position: r0 = (inpos.xyz, 1.0)
+	mov r0.xyz, inpos
+	mov r0.w,   ones
+
+	; r1 = modelView * r0 (view space position)
+	dp4 r1.x, modelView[0], r0
+	dp4 r1.y, modelView[1], r0
+	dp4 r1.z, modelView[2], r0
+	dp4 r1.w, modelView[3], r0
+
+	; View vector pointing toward camera
+	mov outview, -r1
+
+	; Clip-space position
+	dp4 outpos.x, projection[0], r1
+	dp4 outpos.y, projection[1], r1
+	dp4 outpos.z, projection[2], r1
+	dp4 outpos.w, projection[3], r1
+
+	; Shadow-space projected coordinates on TEXUNIT0 (u, v in outtc0, depth/w in outtc0w)
+	dp4 r2.x, shadowMtx[0], r0
+	dp4 r2.y, shadowMtx[1], r0
+	dp4 r2.z, shadowMtx[2], r0
+	mov r2.w, ones
+	mov outtc0, r2
+	mov outtc0w, r2.zzzz
+
+	; Albedo UV transform on TEXUNIT1 (StandardMaterial3D uv1_scale/offset + NPoT + V-flip)
+	mov r0.xy, inuv
+	mov r0.zw, zeros
+	mul r0.xy, uvTransform.xy, r0.xy
+	add r0.xy, uvTransform.zw, r0.xy
+	mov outtc1, r0
+
+	; Base vertex color = clamp(vertexColor * albedoColor, 0, 1)
+	mov r0, incol
+	mul r0, inv255, r0
+	mul r0, albedoColor, r0
+	min outclr, ones, r0
+
+	; View-space normal via normalMtx (inverse-transpose 3x3)
+	mov r0.xyz, innrm
+	mov r0.w,   zeros
+	dp3 r14.x, normalMtx[0], r0
+	dp3 r14.y, normalMtx[1], r0
+	dp3 r14.z, normalMtx[2], r0
+	mov r14.w, zeros
+
+	; Safe normalize(r14)
+	dp3 r6.x, r14, r14
+	max r6.x, eps, r6.x
+	rsq r6.x, r6.x
+	mul r14.xyz, r14.xyz, r6.xxx
+
+	; Normal quaternion rotating +Z to r14 for PICA200 hardware fragment lighting
+	mov r0, myconst.yxxx
+	add r4, ones, r14.z
+	mul r4, half, r4
+	cmp zeros, ge, ge, r4.x
+	rsq r4, r4.x
+	mul r5, half, r14
+	jmpc cmp.x, degenerate
+
+	rcp r0.z, r4.x
+	mul r0.xy, r5, r4
+
+degenerate:
+	mov outnq, r0
+
+	end
+.end

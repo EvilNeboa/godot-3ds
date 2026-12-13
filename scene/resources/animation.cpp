@@ -5934,7 +5934,7 @@ Variant Animation::cast_from_blendwise(const Variant p_value, const Variant::Typ
 			PackedFloat32Array old_val = p_value.operator PackedFloat32Array();
 			PackedInt32Array new_val;
 			new_val.resize(old_val.size());
-			int *new_val_w = new_val.ptrw();
+			int32_t *new_val_w = new_val.ptrw();
 			for (int i = 0; i < old_val.size(); i++) {
 				new_val_w[i] = (int32_t)Math::round(old_val[i]);
 			}

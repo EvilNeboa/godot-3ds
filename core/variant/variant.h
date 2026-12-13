@@ -480,6 +480,9 @@ public:
 	operator Vector<Face3>() const;
 	operator Vector<Variant>() const;
 	operator Vector<StringName>() const;
+#ifdef INT32_IS_DISTINCT_FROM_INT
+	operator Vector<int>() const;
+#endif
 
 	template <typename T, std::enable_if_t<std::is_enum_v<T>, int> = 0>
 	_FORCE_INLINE_ operator T() const { return static_cast<T>(operator int64_t()); }
@@ -552,6 +555,9 @@ public:
 	Variant(const Vector<Face3> &p_face_array);
 	Variant(const Vector<Variant> &p_array);
 	Variant(const Vector<StringName> &p_array);
+#ifdef INT32_IS_DISTINCT_FROM_INT
+	Variant(const Vector<int> &p_array);
+#endif
 
 	Variant(const IPAddress &p_address);
 

@@ -235,6 +235,9 @@ constexpr int32_t abs(int32_t p_value) {
 constexpr int64_t abs(int64_t p_value) {
 	return p_value > 0 ? p_value : -p_value;
 }
+constexpr Math::int_alt_t abs(Math::int_alt_t p_value) {
+	return p_value > 0 ? p_value : -p_value;
+}
 
 constexpr bool is_nan(double p_val) {
 	return p_val != p_val;
@@ -251,19 +254,17 @@ constexpr bool is_inf(float p_val) {
 }
 
 // These methods assume (p_num + p_den) doesn't overflow.
-constexpr int32_t division_round_up(int32_t p_num, int32_t p_den) {
-	int32_t offset = (p_num < 0 && p_den < 0) ? 1 : -1;
-	return (p_num + p_den + offset) / p_den;
-}
-constexpr uint32_t division_round_up(uint32_t p_num, uint32_t p_den) {
-	return (p_num + p_den - 1) / p_den;
-}
-constexpr int64_t division_round_up(int64_t p_num, int64_t p_den) {
-	int32_t offset = (p_num < 0 && p_den < 0) ? 1 : -1;
-	return (p_num + p_den + offset) / p_den;
-}
-constexpr uint64_t division_round_up(uint64_t p_num, uint64_t p_den) {
-	return (p_num + p_den - 1) / p_den;
+template <typename T1, typename T2, std::enable_if_t<std::is_integral_v<T1> && std::is_integral_v<T2>, int> = 0>
+constexpr auto division_round_up(T1 p_num, T2 p_den) {
+	using T = std::common_type_t<T1, T2>;
+	T num = static_cast<T>(p_num);
+	T den = static_cast<T>(p_den);
+	if constexpr (std::is_signed_v<T>) {
+		T offset = (num < 0 && den < 0) ? 1 : -1;
+		return static_cast<T>((num + den + offset) / den);
+	} else {
+		return static_cast<T>((num + den - 1) / den);
+	}
 }
 GODOT_MSVC_WARNING_PUSH_AND_IGNORE(4146) // Unary minus operator applied to unsigned type, result still unsigned
 constexpr int32_t division_no_overflow(int32_t p_num, int32_t p_den) {

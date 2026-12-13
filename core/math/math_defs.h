@@ -155,6 +155,10 @@ typedef float real_t;
  *  scoped to `Math` instead of the global namespace.
  */
 namespace Math {
-using int_alt_t = std::conditional_t<std::is_same_v<int64_t, long>, long long, long>;
-using uint_alt_t = std::conditional_t<std::is_same_v<uint64_t, unsigned long>, unsigned long long, unsigned long>;
+using int_alt_t = std::conditional_t<
+		std::is_same_v<int32_t, long>, int,
+		std::conditional_t<std::is_same_v<int64_t, long>, long long, long>>;
+using uint_alt_t = std::conditional_t<
+		std::is_same_v<uint32_t, unsigned long>, unsigned int,
+		std::conditional_t<std::is_same_v<uint64_t, unsigned long>, unsigned long long, unsigned long>>;
 } //namespace Math

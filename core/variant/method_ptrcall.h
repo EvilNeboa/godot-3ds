@@ -159,6 +159,10 @@ struct PtrToArg<uint32_t> : Internal::PtrToArgConvert<uint32_t, int64_t> {};
 template <>
 struct PtrToArg<int32_t> : Internal::PtrToArgConvert<int32_t, int64_t> {};
 template <>
+struct PtrToArg<Math::uint_alt_t> : Internal::PtrToArgConvert<Math::uint_alt_t, int64_t> {};
+template <>
+struct PtrToArg<Math::int_alt_t> : Internal::PtrToArgConvert<Math::int_alt_t, int64_t> {};
+template <>
 struct PtrToArg<int64_t> : Internal::PtrToArgDirect<int64_t> {};
 template <>
 struct PtrToArg<uint64_t> : Internal::PtrToArgDirect<uint64_t> {};
@@ -348,6 +352,12 @@ struct PtrToArg<ObjectID> {
 
 template <>
 struct PtrToArg<Vector<StringName>> : Internal::PtrToArgVectorConvert<String, StringName> {};
+#ifdef INT32_IS_DISTINCT_FROM_INT
+template <>
+struct PtrToArg<Vector<int>> : Internal::PtrToArgVectorConvert<int32_t, int> {
+	typedef Vector<int> EncodeT;
+};
+#endif
 
 // For stuff that gets converted to Array vectors.
 

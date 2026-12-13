@@ -256,6 +256,10 @@ constexpr Vector4i operator*(int64_t p_scalar, const Vector4i &p_vector) {
 	return p_vector * p_scalar;
 }
 
+constexpr Vector4i operator*(Math::int_alt_t p_scalar, const Vector4i &p_vector) {
+	return p_vector * (int32_t)p_scalar;
+}
+
 constexpr Vector4i operator*(float p_scalar, const Vector4i &p_vector) {
 	return p_vector * p_scalar;
 }

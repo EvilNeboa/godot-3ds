@@ -1,0 +1,97 @@
+#!/usr/bin/env python
+from misc.utility.scons_hints import *
+
+import os
+import subprocess
+
+Import("env")
+
+n3ds_files = [
+    "n3ds_main.cpp",
+    "os_3ds.cpp",
+    "file_access_3ds.cpp",
+    "dir_access_3ds.cpp",
+    "input_3ds.cpp",
+    "display_server_3ds.cpp",
+    "audio_driver_3ds.cpp",
+]
+
+
+def build_pica_shader_header(target, source, env):
+    shbin_path = str(target[0]) + ".shbin"
+    pica_path = str(source[0])
+    header_path = str(target[0])
+    picasso = env.get("N3DS_PICASSO", "picasso")
+
+    res = subprocess.run([picasso, "-o", shbin_path, pica_path], check=False)
+    if res.returncode != 0:
+        return res.returncode
+
+    with open(shbin_path, "rb") as f:
+        data = f.read()
+    try:
+        os.remove(shbin_path)
+    except OSError:
+        pass
+
+    base_name = os.path.basename(pica_path).split(".")[0]
+    lines = [
+        "// Auto-generated from " + os.path.basename(pica_path) + " via picasso.",
+        "#pragma once",
+        "#include <cstddef>",
+        "#include <cstdint>",
+        f"alignas(4) static const uint8_t {base_name}_shbin[] = {{",
+    ]
+    for i in range(0, len(data), 16):
+        chunk = ", ".join(f"0x{b:02x}" for b in data[i : i + 16])
+        lines.append(f"\t{chunk},")
+    lines.append("};")
+    lines.append(f"static const size_t {base_name}_shbin_size = sizeof({base_name}_shbin);")
+    lines.append("")
+
+    with open(header_path, "w", encoding="utf-8") as f:
+        f.write("\n".join(lines))
+    return 0
+
+
+if env["citro2d"]:
+    shader_header = env.Command(
+        "rendering/scene3d_shbin.gen.h",
+        "rendering/scene3d.v.pica",
+        env.Action(build_pica_shader_header, "Assembling PICA200 shader $SOURCE"),
+    )
+    n3ds_files += [
+        "rendering/texture_storage_3ds.cpp",
+        "rendering/mesh_storage_3ds.cpp",
+        "rendering/material_storage_3ds.cpp",
+        "rendering/light_storage_3ds.cpp",
+        "rendering/utilities_3ds.cpp",
+        "rendering/rasterizer_canvas_3ds.cpp",
+        "rendering/rasterizer_scene_3ds.cpp",
+        "rendering/rasterizer_3ds.cpp",
+    ]
+
+# 3dsx.specs enables --emit-relocs (-q), which GNU ld rejects if combined with -s (strip-all).
+# 3dsxtool strips unused sections when converting the .elf into a .3dsx.
+link_env = env.Clone()
+link_env["LINKFLAGS"] = [f for f in link_env["LINKFLAGS"] if f != "-s"]
+
+prog = link_env.add_program("#bin/godot", n3ds_files)
+if env["citro2d"]:
+    env.Depends(prog, shader_header)
+
+
+def build_3dsx_action(target, source, env):
+    elf_path = str(target[0])
+    dsx_path = os.path.splitext(elf_path)[0] + ".3dsx"
+    tool = env.get("N3DS_3DSXTOOL", "3dsxtool")
+    if not os.path.isfile(tool):
+        print(f"[3DS] 3dsxtool not found at {tool}; skipping .3dsx generation.")
+        return 0
+    cmd = f'"{tool}" "{elf_path}" "{dsx_path}"'
+    print(f"[3DS] Packaging {dsx_path} ...")
+    return env.Execute(cmd)
+
+
+if env.get("build_3dsx", True):
+    env.AddPostAction(prog, env.Action(build_3dsx_action, "Packaging Nintendo 3DS .3dsx"))

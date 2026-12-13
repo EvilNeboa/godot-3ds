@@ -451,6 +451,10 @@ constexpr Vector3 operator*(int64_t p_scalar, const Vector3 &p_vec) {
 	return p_vec * p_scalar;
 }
 
+constexpr Vector3 operator*(Math::int_alt_t p_scalar, const Vector3 &p_vec) {
+	return p_vec * (real_t)p_scalar;
+}
+
 constexpr Vector3 Vector3::operator*(real_t p_scalar) const {
 	return Vector3(x * p_scalar, y * p_scalar, z * p_scalar);
 }

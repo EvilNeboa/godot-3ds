@@ -123,6 +123,12 @@ Copyright: 2020, Manuel Prandini
  2007-2014, Juan Linietsky, Ariel Manzur
 License: Expat
 
+Files: platform/3ds/*
+Comment: Nintendo 3DS platform port (links externally against devkitPro libctru, citro3d, and citro2d)
+Copyright: 2014-present, Godot Engine contributors
+ 2014-present, devkitPro contributors (libctru, citro3d, citro2d; external SDK)
+License: Expat and Zlib
+
 Files: platform/android/java/editor/src/main/java/com/android/*
 Comment: The Android Open Source Project
 Copyright: 2016-2020, The Android Open Source Project

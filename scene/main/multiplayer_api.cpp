@@ -335,9 +335,20 @@ int MultiplayerAPIExtension::get_unique_id() {
 }
 
 Vector<int> MultiplayerAPIExtension::get_peer_ids() {
+#ifdef INT32_IS_DISTINCT_FROM_INT
+	PackedInt32Array packed_ids;
+	GDVIRTUAL_CALL(_get_peer_ids, packed_ids);
+	Vector<int> ids;
+	ids.resize(packed_ids.size());
+	for (int i = 0; i < packed_ids.size(); i++) {
+		ids.write[i] = (int)packed_ids[i];
+	}
+	return ids;
+#else
 	Vector<int> ids;
 	GDVIRTUAL_CALL(_get_peer_ids, ids);
 	return ids;
+#endif
 }
 
 Error MultiplayerAPIExtension::rpcp(Object *p_obj, int p_peer_id, const StringName &p_method, const Variant **p_arg, int p_argcount) {

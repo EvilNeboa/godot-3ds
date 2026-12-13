@@ -2319,6 +2319,19 @@ Variant::operator Vector<StringName>() const {
 	return to;
 }
 
+#ifdef INT32_IS_DISTINCT_FROM_INT
+Variant::operator Vector<int>() const {
+	PackedInt32Array from = operator PackedInt32Array();
+	Vector<int> to;
+	int len = from.size();
+	to.resize(len);
+	for (int i = 0; i < len; i++) {
+		to.write[i] = (int)from[i];
+	}
+	return to;
+}
+#endif
+
 template <>
 IPAddress Variant::to<IPAddress>() const {
 	if (type == PACKED_FLOAT32_ARRAY || type == PACKED_INT32_ARRAY || type == PACKED_FLOAT64_ARRAY || type == PACKED_INT64_ARRAY || type == PACKED_BYTE_ARRAY) {
@@ -2682,6 +2695,18 @@ Variant::Variant(const Vector<StringName> &p_array) {
 	}
 	*this = v;
 }
+
+#ifdef INT32_IS_DISTINCT_FROM_INT
+Variant::Variant(const Vector<int> &p_array) {
+	PackedInt32Array v;
+	int len = p_array.size();
+	v.resize(len);
+	for (int i = 0; i < len; i++) {
+		v.set(i, (int32_t)p_array[i]);
+	}
+	*this = v;
+}
+#endif
 
 void Variant::operator=(const Variant &p_variant) {
 	if (unlikely(this == &p_variant)) {

@@ -3,6 +3,8 @@ This was coded with heavy use of Gemini 4 Neon. All the libraries used and liste
 
 ## Nintendo 3DS Port — Building from Source
 
+> **Note:** This `master` branch tracks **Godot 4.9-dev** (active development). If you want the **stable Godot 4.8** Nintendo 3DS port, use the [`4.8-3ds-p`](https://github.com/EvilNeboa/godot-3ds/tree/4.8-3ds-p) branch instead.
+
 This fork adds a Nintendo 3DS homebrew platform backend (`platform/3ds/`) powered by `libctru`, `citro3d`, and `citro2d`.
 
 To use it you will need to compile the editor with the new dependencies and the export templates.

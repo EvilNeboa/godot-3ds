@@ -335,115 +335,9 @@ jobs:
           path: release_out/*.zip
           retention-days: 30
 
-  editor-macos:
-    name: Editor (macOS Universal)
-    needs: [version]
-    runs-on: macos-26
-    timeout-minutes: 150
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-        with:
-          submodules: recursive
-
-      - name: Setup Python and SCons
-        uses: ./.github/actions/godot-deps
-
-      - name: Download pre-built ANGLE
-        id: angle-sdk
-        shell: sh
-        run: |
-          if python ./misc/scripts/install_angle.py; then
-            echo "ANGLE_ENABLED=yes" >> "$GITHUB_OUTPUT"
-          else
-            echo "ANGLE_ENABLED=no" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Download pre-built AccessKit
-        id: accesskit-sdk
-        shell: sh
-        run: |
-          if python3 ./misc/scripts/install_accesskit.py; then
-            echo "ACCESSKIT_ENABLED=yes" >> "$GITHUB_OUTPUT"
-          else
-            echo "ACCESSKIT_ENABLED=no" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Setup Vulkan SDK
-        id: vulkan-sdk
-        run: |
-          if sh misc/scripts/install_vulkan_sdk_macos.sh; then
-            echo "VULKAN_ENABLED=yes" >> "$GITHUB_OUTPUT"
-          else
-            echo "VULKAN_ENABLED=no" >> "$GITHUB_OUTPUT"
-          fi
-        continue-on-error: true
-
-      - name: Build Godot Editor (macOS arm64 & x86_64)
-        run: |
-          scons -j$(sysctl -n hw.ncpu) platform=macos target=editor arch=arm64 debug_symbols=no vulkan=${{ steps.vulkan-sdk.outputs.VULKAN_ENABLED }} angle=${{ steps.angle-sdk.outputs.ANGLE_ENABLED }} accesskit=${{ steps.accesskit-sdk.outputs.ACCESSKIT_ENABLED }}
-          scons -j$(sysctl -n hw.ncpu) platform=macos target=editor arch=x86_64 debug_symbols=no metal=no vulkan=${{ steps.vulkan-sdk.outputs.VULKAN_ENABLED }} angle=${{ steps.angle-sdk.outputs.ANGLE_ENABLED }} accesskit=${{ steps.accesskit-sdk.outputs.ACCESSKIT_ENABLED }}
-          lipo -create bin/godot.macos.editor.arm64 bin/godot.macos.editor.x86_64 -output bin/godot.macos.editor.universal
-          strip bin/godot.macos.editor.universal
-          chmod +x bin/godot.macos.editor.universal
-
-      - name: Build universal 3dstools & package macOS .app ZIP
-        run: |
-          git clone --depth 1 https://github.com/devkitPro/3dstools.git /tmp/3dstools
-          TOOLS_REV=$(git -C /tmp/3dstools rev-parse --short HEAD)
-          PKG_DIR="stage"
-          APP_DIR="$PKG_DIR/Godot-3DS.app"
-          mkdir -p "$PKG_DIR" release_out
-          cp -r misc/dist/macos_tools.app "$APP_DIR"
-          rm -f "$APP_DIR/Contents/Info_arm64.plist" "$APP_DIR/Contents/Info_x86_64.plist"
-          mkdir -p "$APP_DIR/Contents/MacOS" "$APP_DIR/Contents/Resources/tools"
-
-          cp bin/godot.macos.editor.universal "$APP_DIR/Contents/MacOS/Godot"
-          chmod +x "$APP_DIR/Contents/MacOS/Godot"
-
-          clang++ -O2 -arch arm64 -arch x86_64 /tmp/3dstools/src/3dsxtool.cpp /tmp/3dstools/src/romfs.cpp -o "$APP_DIR/Contents/Resources/tools/3dsxtool"
-          clang++ -O2 -arch arm64 -arch x86_64 /tmp/3dstools/src/smdhtool.cpp /tmp/3dstools/src/lodepng/lodepng.cpp -o "$APP_DIR/Contents/Resources/tools/smdhtool"
-          chmod +x "$APP_DIR/Contents/Resources/tools/3dsxtool" "$APP_DIR/Contents/Resources/tools/smdhtool"
-
-          curl -fsSL https://www.gnu.org/licenses/gpl-3.0.txt -o "$APP_DIR/Contents/Resources/tools/LICENSE-GPLv3.txt"
-          cat > "$APP_DIR/Contents/Resources/tools/README-3dstools.txt" <<EOF
-          3dsxtool and smdhtool are external CLI packaging tools from devkitPro/3dstools (commit ${TOOLS_REV}),
-          licensed under the GNU General Public License v3.0 (see LICENSE-GPLv3.txt).
-          Source code: https://github.com/devkitPro/3dstools
-          EOF
-
-          codesign --force --deep --sign - "$APP_DIR"
-
-          cat > "$PKG_DIR/README-3DS.txt" <<'EOF'
-          Godot Engine — Nintendo 3DS Port (macOS Universal)
-          ==================================================
-
-          1. Extract this archive and move Godot-3DS.app wherever you like.
-          2. Because this community build is unsigned, macOS Gatekeeper may block it on first launch.
-             Run in Terminal:
-               xattr -cr /path/to/Godot-3DS.app
-          3. Launch Godot-3DS.app.
-          4. Install export templates:
-             Editor -> Manage Export Templates -> Install from File... -> select the .tpz file.
-          5. Export:
-             Project -> Export -> Add... -> Nintendo 3DS -> choose Template Profile -> Export Project.
-
-          3dsxtool and smdhtool are bundled inside Godot-3DS.app/Contents/Resources/tools/ and detected automatically.
-          EOF
-
-          (cd "$PKG_DIR" && zip -r -y -9 "../release_out/Godot_v${{ needs.version.outputs.file_ver }}_3ds_macos.universal.zip" "Godot-3DS.app" "README-3DS.txt")
-          ls -lh release_out/
-
-      - name: Upload macOS release ZIP
-        uses: actions/upload-artifact@v7
-        with:
-          name: release-editor-macos
-          path: release_out/*.zip
-          retention-days: 30
-
   publish-release:
     name: Publish GitHub Release
-    needs: [version, package-tpz, editor-linux, editor-windows, editor-macos]
+    needs: [version, package-tpz, editor-linux, editor-windows]
     if: startsWith(github.ref, 'refs/tags/') || inputs.create_release == true
     runs-on: ubuntu-24.04
     steps:
@@ -465,18 +359,17 @@ jobs:
           cat > release_notes.md <<'EOF'
           ## Godot Engine — Nintendo 3DS Port (${{ needs.version.outputs.file_ver }})
 
-          Prebuilt editors (with bundled `3dsxtool` & `smdhtool` auto-detected) and shared Nintendo 3DS export templates — no devkitPro installation required.
+          Prebuilt editors for **Linux** and **Windows** (with bundled `3dsxtool` & `smdhtool` auto-detected) and shared Nintendo 3DS export templates — no devkitPro installation required.
 
           ### Quick Start
-          1. Download the **Editor** archive for your OS (`linux.x86_64.zip`, `win64.zip`, or `macos.universal.zip`) and the shared **`export_templates.tpz`**.
-          2. Extract the Editor archive (keep the `tools/` folder next to the binary; on macOS run `xattr -cr Godot-3DS.app` if Gatekeeper warns about an unsigned app).
+          1. Download the **Editor** archive for your OS (`linux.x86_64.zip` or `win64.zip`) and the shared **`export_templates.tpz`**.
+          2. Extract the Editor archive (keep the `tools/` folder next to the editor binary).
           3. In Godot, go to **Editor → Manage Export Templates → Install from File...** and select the `.tpz` file.
           4. Go to **Project → Export → Add... → Nintendo 3DS**, choose a **Template Profile** (`3D Complete`, `3D Simple`, `2D Complete`, or `2D Simple`), and export your `.3dsx`!
 
           ### Included Assets
           - `Godot_v${{ needs.version.outputs.file_ver }}_3ds_linux.x86_64.zip` — Linux x86_64 editor + `tools/`
           - `Godot_v${{ needs.version.outputs.file_ver }}_3ds_win64.zip` — Windows x86_64 editor + `tools/`
-          - `Godot_v${{ needs.version.outputs.file_ver }}_3ds_macos.universal.zip` — macOS Universal `.app` (Apple Silicon + Intel) + bundled `tools/`
           - `Godot_v${{ needs.version.outputs.file_ver }}_3ds_export_templates.tpz` — All 4 Nintendo 3DS template profiles (`debug` & `release`)
           - `SHA512-SUMS.txt` — Integrity checksums
           EOF
@@ -492,7 +385,7 @@ jobs:
             gh release edit "$TAG" --notes-file release_notes.md
           else
             PRE_FLAG=""
-            if [ "$IS_PRE" = "true" ]; then
+            if [ "$IS_PRE" = "true" ] || echo "$TAG" | grep -qiE '(alpha|beta|rc|dev)'; then
               PRE_FLAG="--prerelease"
             fi
             gh release create "$TAG" dist/* --title "Godot ${{ needs.version.outputs.file_ver }} — Nintendo 3DS ($TAG)" --notes-file release_notes.md $PRE_FLAG

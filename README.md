@@ -1,15 +1,24 @@
 ## DISCLAIMER AI USAGE.
 This was coded with heavy use of Gemini 4 Neon. All the libraries used and listed below deserve the real credit. I'm a developer who had never used AI before this and built this as an experiment because current job postings all require using it, and it felt like a project that could help the community while letting me learn something by using it. I don't support using generative AI for artistic purposes at all. Whether for generating images, video, audio, or any artistic work.
 
-## Nintendo 3DS Port — Building from Source
+## Nintendo 3DS Port
 
 > **Note:** This `master` branch tracks **Godot 4.9-dev** (active development). If you want the **stable Godot 4.8** Nintendo 3DS port, use the [`4.8-3ds-p`](https://github.com/EvilNeboa/godot-3ds/tree/4.8-3ds-p) branch instead.
 
 This fork adds a Nintendo 3DS homebrew platform backend (`platform/3ds/`) powered by `libctru`, `citro3d`, and `citro2d`.
 
-To use it you will need to compile the editor with the new dependencies and the export templates.
+### Prebuilt Releases (Quick Start — No Compilation Needed)
 
-### Extra Dependencies
+Prebuilt editors for **Linux**, **Windows**, and **macOS** (with `3dsxtool` and `smdhtool` bundled and auto-detected) plus the shared Nintendo 3DS export templates (`.tpz`) are published on the [Releases](https://github.com/EvilNeboa/godot-3ds/releases) page:
+
+1. Download the **Editor** archive for your OS (`linux.x86_64.zip`, `win64.zip`, or `macos.universal.zip`) and the shared **`export_templates.tpz`**.
+2. Extract the Editor archive (keep the `tools/` folder next to the editor executable; on **macOS**, run `xattr -cr Godot-3DS.app` if Gatekeeper blocks the unsigned app on first launch).
+3. In Godot, open **Editor → Manage Export Templates → Install from File...** and select the `.tpz` file.
+4. Open **Project → Export → Add... → Nintendo 3DS**, select your **Template Profile** (`3D Complete`, `3D Simple`, `2D Complete`, or `2D Simple`), and click **Export Project** to generate a `.3dsx`.
+
+No devkitPro installation or Editor Settings configuration is required when using the prebuilt releases.
+
+### Building from Source — Extra Dependencies
 
 In addition to [Godot's standard build dependencies](https://docs.godotengine.org/en/latest/engine_details/development/compiling/) (Python 3, SCons, and a host C++ compiler), building the Nintendo 3DS export templates and exporting `.3dsx` packages requires **devkitPro** with the **`3ds-dev`** package group (which provides `devkitARM`, `libctru`, `citro3d`, `citro2d`, `picasso`, and `3dstools`).
 

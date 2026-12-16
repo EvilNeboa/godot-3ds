@@ -242,8 +242,49 @@ static inline int _pck_pad(int p_alignment, int64_t p_n) {
 }
 } // namespace
 
-String EditorExportPlatform3DS::_get_template_name(bool p_debug) const {
-	return p_debug ? "godot.3ds.template_debug.arm32.nothreads.elf" : "godot.3ds.template_release.arm32.nothreads.elf";
+String EditorExportPlatform3DS::_get_template_name(const Ref<EditorExportPreset> &p_preset, bool p_debug) const {
+	static const char *PROFILE_KEYS[] = { "3d_complete", "3d_simple", "2d_complete", "2d_simple" };
+	int idx = 0;
+	if (p_preset.is_valid()) {
+		idx = CLAMP((int)p_preset->get("binary_format/template_profile"), 0, 3);
+	}
+	return vformat("3ds_%s_%s.elf", PROFILE_KEYS[idx], p_debug ? "debug" : "release");
+}
+
+String EditorExportPlatform3DS::_find_3ds_template(const Ref<EditorExportPreset> &p_preset, bool p_debug, String *r_err) const {
+	const String primary_name = _get_template_name(p_preset, p_debug);
+	const String legacy_name = p_debug ? "godot.3ds.template_debug.arm32.nothreads.elf" : "godot.3ds.template_release.arm32.nothreads.elf";
+
+	// 1. Standard Godot export templates directory (installed via .tpz / Manage Export Templates).
+	String path = find_export_template(primary_name, nullptr);
+	if (!path.is_empty() && FileAccess::exists(path)) {
+		return path;
+	}
+	path = find_export_template(legacy_name, nullptr);
+	if (!path.is_empty() && FileAccess::exists(path)) {
+		return path;
+	}
+
+	// 2. Portable fallback: templates/ folder next to the editor executable (or macOS Resources/templates/).
+	const String exe_dir = OS::get_singleton()->get_executable_path().get_base_dir();
+	if (!exe_dir.is_empty()) {
+		const String candidates[] = {
+			exe_dir.path_join("templates").path_join(primary_name),
+			exe_dir.path_join("templates").path_join(legacy_name),
+#ifdef MACOS_ENABLED
+			exe_dir.path_join("../Resources/templates").path_join(primary_name).simplify_path(),
+			exe_dir.path_join("../Resources/templates").path_join(legacy_name).simplify_path(),
+#endif
+		};
+		for (const String &c : candidates) {
+			if (FileAccess::exists(c)) {
+				return c;
+			}
+		}
+	}
+
+	// Populate the standard Godot missing-template diagnostic message pointing to the expected path.
+	return find_export_template(primary_name, r_err);
 }
 
 String EditorExportPlatform3DS::_find_3dsxtool() const {
@@ -252,25 +293,50 @@ String EditorExportPlatform3DS::_find_3dsxtool() const {
 #else
 	const String exe_suffix = "";
 #endif
+	const String tool_name = "3dsxtool" + exe_suffix;
+
+	// 1. Explicit Editor Settings override.
 	String configured = EDITOR_GET("export/3ds/3dsxtool_path");
 	configured = configured.strip_edges();
 	if (!configured.is_empty() && FileAccess::exists(configured)) {
 		return configured;
 	}
 
+	// 2. Bundled tools next to the editor executable (portable release ZIP / macOS .app bundle).
+	const String exe_dir = OS::get_singleton()->get_executable_path().get_base_dir();
+	if (!exe_dir.is_empty()) {
+		const String bundled_candidates[] = {
+			exe_dir.path_join("tools").path_join(tool_name),
+			exe_dir.path_join(tool_name),
+#ifdef MACOS_ENABLED
+			exe_dir.path_join("../Resources/tools").path_join(tool_name).simplify_path(),
+#endif
+		};
+		for (const String &c : bundled_candidates) {
+			if (FileAccess::exists(c)) {
+				return c;
+			}
+		}
+	}
+
+	// 3. DEVKITPRO environment variable.
 	String dkp = OS::get_singleton()->get_environment("DEVKITPRO");
 	if (!dkp.is_empty()) {
-		String candidate = dkp.path_join("tools/bin/3dsxtool" + exe_suffix);
+		String candidate = dkp.path_join("tools/bin").path_join(tool_name);
 		if (FileAccess::exists(candidate)) {
 			return candidate;
 		}
 	}
 
+	// 4. Common default devkitPro install locations.
 #ifdef WINDOWS_ENABLED
 	if (FileAccess::exists("C:/devkitPro/tools/bin/3dsxtool.exe")) {
 		return "C:/devkitPro/tools/bin/3dsxtool.exe";
 	}
 #else
+	if (FileAccess::exists("/opt/devkitpro/tools/bin/3dsxtool")) {
+		return "/opt/devkitpro/tools/bin/3dsxtool";
+	}
 	String home = OS::get_singleton()->get_environment("HOME");
 	if (!home.is_empty()) {
 		String user_candidate = home.path_join("devkitpro/tools/bin/3dsxtool");
@@ -295,11 +361,12 @@ void EditorExportPlatform3DS::get_preset_features(const Ref<EditorExportPreset> 
 }
 
 void EditorExportPlatform3DS::get_export_options(List<ExportOption> *r_options) const {
+	r_options->push_back(ExportOption(PropertyInfo(Variant::INT, "binary_format/template_profile", PROPERTY_HINT_ENUM, "3D Complete (Full),3D Simple (Lightweight),2D Complete (Full GUI),2D Simple (Lightweight)"), 0));
 	r_options->push_back(ExportOption(PropertyInfo(Variant::STRING, "custom_template/debug", PROPERTY_HINT_GLOBAL_FILE, "*.elf,*.3dsx"), ""));
 	r_options->push_back(ExportOption(PropertyInfo(Variant::STRING, "custom_template/release", PROPERTY_HINT_GLOBAL_FILE, "*.elf,*.3dsx"), ""));
 	r_options->push_back(ExportOption(PropertyInfo(Variant::BOOL, "binary_format/embed_pck_in_romfs"), true));
 	r_options->push_back(ExportOption(PropertyInfo(Variant::STRING, "application/short_title"), "Godot 3DS Game"));
-	r_options->push_back(ExportOption(PropertyInfo(Variant::STRING, "application/long_title"), "Godot Engine 2D Homebrew"));
+	r_options->push_back(ExportOption(PropertyInfo(Variant::STRING, "application/long_title"), "Godot Engine 3DS Homebrew"));
 	r_options->push_back(ExportOption(PropertyInfo(Variant::STRING, "application/publisher"), "Homebrew"));
 	r_options->push_back(ExportOption(PropertyInfo(Variant::INT, "textures/max_size", PROPERTY_HINT_ENUM, "256 px:256,512 px (Recommended):512,1024 px (PICA200 Max):1024,Unlimited:0"), 512));
 }
@@ -396,27 +463,38 @@ Ref<Texture2D> EditorExportPlatform3DS::get_run_icon() const {
 
 bool EditorExportPlatform3DS::has_valid_export_configuration(const Ref<EditorExportPreset> &p_preset, String &r_error, bool &r_missing_templates, bool p_debug) const {
 	String err;
-	bool dvalid = exists_export_template(_get_template_name(true), &err);
-	bool rvalid = exists_export_template(_get_template_name(false), &err);
-
 	String custom_debug = String(p_preset->get("custom_template/debug")).strip_edges();
 	String custom_release = String(p_preset->get("custom_template/release")).strip_edges();
+
+	bool dvalid = false;
+	bool rvalid = false;
 
 	if (!custom_debug.is_empty()) {
 		dvalid = FileAccess::exists(custom_debug);
 		if (!dvalid) {
 			err += TTR("Custom debug template not found.") + "\n";
 		}
+	} else {
+		dvalid = !_find_3ds_template(p_preset, true, &err).is_empty();
 	}
+
 	if (!custom_release.is_empty()) {
 		rvalid = FileAccess::exists(custom_release);
 		if (!rvalid) {
 			err += TTR("Custom release template not found.") + "\n";
 		}
+	} else {
+		rvalid = !_find_3ds_template(p_preset, false, &err).is_empty();
 	}
 
 	bool valid = dvalid || rvalid;
 	r_missing_templates = !valid;
+
+	const bool embed_romfs = p_preset->get("binary_format/embed_pck_in_romfs");
+	if (embed_romfs && _find_3dsxtool().is_empty()) {
+		err += TTR("3dsxtool was not found. Place 3dsxtool/smdhtool in the editor's tools/ folder or set export/3ds/3dsxtool_path in Editor Settings.") + "\n";
+		valid = false;
+	}
 
 	if (!err.is_empty()) {
 		r_error = err;
@@ -439,7 +517,7 @@ Error EditorExportPlatform3DS::export_project(const Ref<EditorExportPreset> &p_p
 
 	String template_path = String(p_preset->get(p_debug ? "custom_template/debug" : "custom_template/release")).strip_edges();
 	if (template_path.is_empty()) {
-		template_path = find_export_template(_get_template_name(p_debug));
+		template_path = _find_3ds_template(p_preset, p_debug);
 	}
 
 	if (template_path.is_empty() || !FileAccess::exists(template_path)) {

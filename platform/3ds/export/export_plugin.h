@@ -39,7 +39,8 @@ class EditorExportPlatform3DS : public EditorExportPlatform {
 	Ref<ImageTexture> logo;
 	Ref<ImageTexture> run_icon;
 
-	String _get_template_name(bool p_debug) const;
+	String _get_template_name(const Ref<EditorExportPreset> &p_preset, bool p_debug) const;
+	String _find_3ds_template(const Ref<EditorExportPreset> &p_preset, bool p_debug, String *r_err = nullptr) const;
 	String _find_3dsxtool() const;
 	static Error _save_pack_file_3ds(const Ref<EditorExportPreset> &p_preset, void *p_userdata, const SaveFileInfo &p_info, const Vector<uint8_t> &p_data);
 

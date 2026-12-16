@@ -1,0 +1,499 @@
+name: Nintendo 3DS Release Builds
+
+on:
+  push:
+    tags:
+      - "*-3ds*"
+  workflow_dispatch:
+    inputs:
+      create_release:
+        description: "Publish a GitHub Release with all built artifacts"
+        type: boolean
+        default: false
+      release_tag:
+        description: "Tag name when publishing via workflow_dispatch (e.g. v4.9-dev-3ds-1)"
+        type: string
+        default: ""
+      prerelease:
+        description: "Mark the GitHub Release as a pre-release"
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+jobs:
+  version:
+    name: Resolve Godot Version
+    runs-on: ubuntu-24.04
+    outputs:
+      file_ver: ${{ steps.ver.outputs.file_ver }}
+      full_config: ${{ steps.ver.outputs.full_config }}
+      release_tag: ${{ steps.ver.outputs.release_tag }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Extract version from version.py
+        id: ver
+        run: |
+          python3 - <<'PY'
+          import os, sys
+          sys.path.insert(0, ".")
+          import version
+          num = f"{version.major}.{version.minor}" + (f".{version.patch}" if version.patch else "")
+          full_config = f"{num}.{version.status}{version.module_config}"
+          file_ver = f"{num}-{version.status}"
+          ref_name = os.environ.get("GITHUB_REF_NAME", "")
+          ref_type = os.environ.get("GITHUB_REF_TYPE", "")
+          input_tag = os.environ.get("INPUT_RELEASE_TAG", "").strip()
+          if ref_type == "tag":
+              release_tag = ref_name
+          elif input_tag:
+              release_tag = input_tag
+          else:
+              release_tag = f"v{file_ver}-3ds"
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
+              f.write(f"file_ver={file_ver}\n")
+              f.write(f"full_config={full_config}\n")
+              f.write(f"release_tag={release_tag}\n")
+          print(f"file_ver={file_ver}, full_config={full_config}, release_tag={release_tag}")
+          PY
+        env:
+          INPUT_RELEASE_TAG: ${{ inputs.release_tag }}
+
+  templates-3ds:
+    name: 3DS Templates (${{ matrix.key }})
+    runs-on: ubuntu-24.04
+    container:
+      image: devkitpro/devkitarm:latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - key: 3d_complete
+            profile: platform/3ds/3ds_3d_profile.py
+          - key: 3d_simple
+            profile: platform/3ds/3ds_3d_simple_profile.py
+          - key: 2d_complete
+            profile: platform/3ds/3ds_2d_profile.py
+          - key: 2d_simple
+            profile: platform/3ds/3ds_2d_simple_profile.py
+    steps:
+      - name: Install Python and SCons
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends python3 python3-pip git ca-certificates
+          python3 -m pip install --break-system-packages scons==4.11.1 zstandard
+          scons --version
+
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Build ${{ matrix.key }} (debug & release)
+        env:
+          DEVKITPRO: /opt/devkitpro
+          DEVKITARM: /opt/devkitpro/devkitARM
+        run: |
+          mkdir -p out_templates
+          scons -j$(nproc) platform=3ds profile=${{ matrix.profile }} target=template_debug build_3dsx=no
+          cp bin/godot.3ds.template_debug.arm32.nothreads.elf "out_templates/3ds_${{ matrix.key }}_debug.elf"
+          scons -j$(nproc) platform=3ds profile=${{ matrix.profile }} target=template_release build_3dsx=no
+          cp bin/godot.3ds.template_release.arm32.nothreads.elf "out_templates/3ds_${{ matrix.key }}_release.elf"
+          ls -lh out_templates/
+
+      - name: Upload ${{ matrix.key }} templates
+        uses: actions/upload-artifact@v7
+        with:
+          name: 3ds-templates-${{ matrix.key }}
+          path: out_templates/*.elf
+          retention-days: 14
+
+  package-tpz:
+    name: Package 3DS Export Templates (.tpz)
+    needs: [version, templates-3ds]
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Download all 3DS template artifacts
+        uses: actions/download-artifact@v8
+        with:
+          pattern: 3ds-templates-*
+          path: templates
+          merge-multiple: true
+
+      - name: Create .tpz archive
+        run: |
+          printf '%s\n' "${{ needs.version.outputs.full_config }}" > templates/version.txt
+          ls -lh templates/
+          mkdir -p release_out
+          zip -r -9 "release_out/Godot_v${{ needs.version.outputs.file_ver }}_3ds_export_templates.tpz" templates
+          ls -lh release_out/
+
+      - name: Upload .tpz artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-3ds-templates-tpz
+          path: release_out/*.tpz
+          retention-days: 30
+
+  editor-linux:
+    name: Editor (Linux x86_64)
+    needs: [version]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - name: Setup dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwayland-bin zip
+
+      - name: Setup Python and SCons
+        uses: ./.github/actions/godot-deps
+
+      - name: Download pre-built AccessKit
+        id: accesskit-sdk
+        shell: sh
+        run: |
+          if python ./misc/scripts/install_accesskit.py; then
+            echo "ACCESSKIT_ENABLED=yes" >> "$GITHUB_OUTPUT"
+          else
+            echo "ACCESSKIT_ENABLED=no" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build Godot Editor (Linux x86_64)
+        run: |
+          scons -j$(nproc) platform=linuxbsd target=editor debug_symbols=no accesskit=${{ steps.accesskit-sdk.outputs.ACCESSKIT_ENABLED }}
+          strip bin/godot.linuxbsd.editor.x86_64
+
+      - name: Build bundled 3dstools (3dsxtool & smdhtool)
+        run: |
+          git clone --depth 1 https://github.com/devkitPro/3dstools.git /tmp/3dstools
+          TOOLS_REV=$(git -C /tmp/3dstools rev-parse --short HEAD)
+          PKG_DIR="stage/Godot_v${{ needs.version.outputs.file_ver }}_3ds_linux.x86_64"
+          mkdir -p "$PKG_DIR/tools" release_out
+
+          g++ -O2 /tmp/3dstools/src/3dsxtool.cpp /tmp/3dstools/src/romfs.cpp -o "$PKG_DIR/tools/3dsxtool"
+          g++ -O2 /tmp/3dstools/src/smdhtool.cpp /tmp/3dstools/src/lodepng/lodepng.cpp -o "$PKG_DIR/tools/smdhtool"
+          strip "$PKG_DIR/tools/3dsxtool" "$PKG_DIR/tools/smdhtool"
+          chmod +x "$PKG_DIR/tools/3dsxtool" "$PKG_DIR/tools/smdhtool"
+
+          curl -fsSL https://www.gnu.org/licenses/gpl-3.0.txt -o "$PKG_DIR/tools/LICENSE-GPLv3.txt"
+          cat > "$PKG_DIR/tools/README-3dstools.txt" <<EOF
+          3dsxtool and smdhtool are external CLI packaging tools from devkitPro/3dstools (commit ${TOOLS_REV}),
+          licensed under the GNU General Public License v3.0 (see LICENSE-GPLv3.txt).
+          Source code: https://github.com/devkitPro/3dstools
+          EOF
+
+          cp bin/godot.linuxbsd.editor.x86_64 "$PKG_DIR/Godot_v${{ needs.version.outputs.file_ver }}_3ds_linux.x86_64"
+          chmod +x "$PKG_DIR/Godot_v${{ needs.version.outputs.file_ver }}_3ds_linux.x86_64"
+
+          cat > "$PKG_DIR/README-3DS.txt" <<'EOF'
+          Godot Engine — Nintendo 3DS Port (Linux x86_64)
+          ===============================================
+
+          1. Extract this archive (keep the "tools/" folder next to the editor executable).
+          2. Launch the Godot editor binary.
+          3. Install export templates:
+             Editor -> Manage Export Templates -> Install from File... -> select the .tpz file.
+          4. Export:
+             Project -> Export -> Add... -> Nintendo 3DS -> choose Template Profile -> Export Project.
+
+          No devkitPro installation or Editor Settings path configuration is required.
+          EOF
+
+          (cd stage && zip -r -9 "../release_out/Godot_v${{ needs.version.outputs.file_ver }}_3ds_linux.x86_64.zip" "Godot_v${{ needs.version.outputs.file_ver }}_3ds_linux.x86_64")
+          ls -lh release_out/
+
+      - name: Upload Linux release ZIP
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-editor-linux
+          path: release_out/*.zip
+          retention-days: 30
+
+  editor-windows:
+    name: Editor (Windows x86_64)
+    needs: [version]
+    runs-on: windows-latest
+    timeout-minutes: 120
+    env:
+      SCONS_CACHE_MSVC_CONFIG: true
+      PYTHONIOENCODING: utf8
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - name: Setup Python and SCons
+        uses: ./.github/actions/godot-deps
+
+      - name: Download Direct3D 12 SDK components
+        id: d3d12-sdk
+        shell: sh
+        run: |
+          if python ./misc/scripts/install_d3d12_sdk_windows.py; then
+            echo "D3D12_ENABLED=yes" >> "$GITHUB_OUTPUT"
+          else
+            echo "D3D12_ENABLED=no" >> "$GITHUB_OUTPUT"
+          fi
+        continue-on-error: true
+
+      - name: Download pre-built ANGLE
+        id: angle-sdk
+        shell: sh
+        run: |
+          if python ./misc/scripts/install_angle.py; then
+            echo "ANGLE_ENABLED=yes" >> "$GITHUB_OUTPUT"
+          else
+            echo "ANGLE_ENABLED=no" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Download pre-built AccessKit
+        id: accesskit-sdk
+        shell: sh
+        run: |
+          if python ./misc/scripts/install_accesskit.py; then
+            echo "ACCESSKIT_ENABLED=yes" >> "$GITHUB_OUTPUT"
+          else
+            echo "ACCESSKIT_ENABLED=no" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build Godot Editor (Windows x86_64)
+        shell: sh
+        run: |
+          scons -j$(nproc) platform=windows target=editor debug_symbols=no d3d12=${{ steps.d3d12-sdk.outputs.D3D12_ENABLED }} angle=${{ steps.angle-sdk.outputs.ANGLE_ENABLED }} accesskit=${{ steps.accesskit-sdk.outputs.ACCESSKIT_ENABLED }}
+
+      - name: Build bundled 3dstools & package Windows ZIP
+        shell: bash
+        run: |
+          git clone --depth 1 https://github.com/devkitPro/3dstools.git /tmp/3dstools
+          TOOLS_REV=$(git -C /tmp/3dstools rev-parse --short HEAD)
+          PKG_NAME="Godot_v${{ needs.version.outputs.file_ver }}_3ds_win64"
+          PKG_DIR="stage/${PKG_NAME}"
+          mkdir -p "$PKG_DIR/tools" release_out
+
+          CXX=""
+          for cand in /c/msys64/mingw64/bin/g++.exe /c/msys64/ucrt64/bin/g++.exe g++; do
+            if command -v "$cand" >/dev/null 2>&1; then
+              CXX="$cand"
+              break
+            fi
+          done
+          echo "Using MinGW C++ compiler: $CXX"
+          "$CXX" -O2 -static -static-libgcc -static-libstdc++ /tmp/3dstools/src/3dsxtool.cpp /tmp/3dstools/src/romfs.cpp -o "$PKG_DIR/tools/3dsxtool.exe"
+          "$CXX" -O2 -static -static-libgcc -static-libstdc++ -municode /tmp/3dstools/src/smdhtool.cpp /tmp/3dstools/src/lodepng/lodepng.cpp -o "$PKG_DIR/tools/smdhtool.exe"
+
+          curl -fsSL https://www.gnu.org/licenses/gpl-3.0.txt -o "$PKG_DIR/tools/LICENSE-GPLv3.txt"
+          cat > "$PKG_DIR/tools/README-3dstools.txt" <<EOF
+          3dsxtool.exe and smdhtool.exe are external CLI packaging tools from devkitPro/3dstools (commit ${TOOLS_REV}),
+          licensed under the GNU General Public License v3.0 (see LICENSE-GPLv3.txt).
+          Source code: https://github.com/devkitPro/3dstools
+          EOF
+
+          cp bin/godot.windows.editor.x86_64.exe "$PKG_DIR/${PKG_NAME}.exe"
+          if [ -f bin/godot.windows.editor.x86_64.console.exe ]; then
+            cp bin/godot.windows.editor.x86_64.console.exe "$PKG_DIR/${PKG_NAME}_console.exe"
+          fi
+
+          cat > "$PKG_DIR/README-3DS.txt" <<'EOF'
+          Godot Engine — Nintendo 3DS Port (Windows x86_64)
+          =================================================
+
+          1. Extract this archive (keep the "tools/" folder next to the editor .exe).
+          2. Launch the Godot editor executable.
+          3. Install export templates:
+             Editor -> Manage Export Templates -> Install from File... -> select the .tpz file.
+          4. Export:
+             Project -> Export -> Add... -> Nintendo 3DS -> choose Template Profile -> Export Project.
+
+          No devkitPro installation or Editor Settings path configuration is required.
+          EOF
+
+          python - <<PY
+          import os, zipfile
+          zip_path = os.path.join("release_out", "${PKG_NAME}.zip")
+          with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
+              for root, _, files in os.walk("stage"):
+                  for fn in sorted(files):
+                      full = os.path.join(root, fn)
+                      rel = os.path.relpath(full, "stage")
+                      zf.write(full, rel)
+          PY
+          ls -lh release_out/
+
+      - name: Upload Windows release ZIP
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-editor-windows
+          path: release_out/*.zip
+          retention-days: 30
+
+  editor-macos:
+    name: Editor (macOS Universal)
+    needs: [version]
+    runs-on: macos-26
+    timeout-minutes: 150
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - name: Setup Python and SCons
+        uses: ./.github/actions/godot-deps
+
+      - name: Download pre-built ANGLE
+        id: angle-sdk
+        shell: sh
+        run: |
+          if python ./misc/scripts/install_angle.py; then
+            echo "ANGLE_ENABLED=yes" >> "$GITHUB_OUTPUT"
+          else
+            echo "ANGLE_ENABLED=no" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Download pre-built AccessKit
+        id: accesskit-sdk
+        shell: sh
+        run: |
+          if python3 ./misc/scripts/install_accesskit.py; then
+            echo "ACCESSKIT_ENABLED=yes" >> "$GITHUB_OUTPUT"
+          else
+            echo "ACCESSKIT_ENABLED=no" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Setup Vulkan SDK
+        id: vulkan-sdk
+        run: |
+          if sh misc/scripts/install_vulkan_sdk_macos.sh; then
+            echo "VULKAN_ENABLED=yes" >> "$GITHUB_OUTPUT"
+          else
+            echo "VULKAN_ENABLED=no" >> "$GITHUB_OUTPUT"
+          fi
+        continue-on-error: true
+
+      - name: Build Godot Editor (macOS arm64 & x86_64)
+        run: |
+          scons -j$(sysctl -n hw.ncpu) platform=macos target=editor arch=arm64 debug_symbols=no vulkan=${{ steps.vulkan-sdk.outputs.VULKAN_ENABLED }} angle=${{ steps.angle-sdk.outputs.ANGLE_ENABLED }} accesskit=${{ steps.accesskit-sdk.outputs.ACCESSKIT_ENABLED }}
+          scons -j$(sysctl -n hw.ncpu) platform=macos target=editor arch=x86_64 debug_symbols=no metal=no vulkan=${{ steps.vulkan-sdk.outputs.VULKAN_ENABLED }} angle=${{ steps.angle-sdk.outputs.ANGLE_ENABLED }} accesskit=${{ steps.accesskit-sdk.outputs.ACCESSKIT_ENABLED }}
+          lipo -create bin/godot.macos.editor.arm64 bin/godot.macos.editor.x86_64 -output bin/godot.macos.editor.universal
+          strip bin/godot.macos.editor.universal
+          chmod +x bin/godot.macos.editor.universal
+
+      - name: Build universal 3dstools & package macOS .app ZIP
+        run: |
+          git clone --depth 1 https://github.com/devkitPro/3dstools.git /tmp/3dstools
+          TOOLS_REV=$(git -C /tmp/3dstools rev-parse --short HEAD)
+          PKG_DIR="stage"
+          APP_DIR="$PKG_DIR/Godot-3DS.app"
+          mkdir -p "$PKG_DIR" release_out
+          cp -r misc/dist/macos_tools.app "$APP_DIR"
+          rm -f "$APP_DIR/Contents/Info_arm64.plist" "$APP_DIR/Contents/Info_x86_64.plist"
+          mkdir -p "$APP_DIR/Contents/MacOS" "$APP_DIR/Contents/Resources/tools"
+
+          cp bin/godot.macos.editor.universal "$APP_DIR/Contents/MacOS/Godot"
+          chmod +x "$APP_DIR/Contents/MacOS/Godot"
+
+          clang++ -O2 -arch arm64 -arch x86_64 /tmp/3dstools/src/3dsxtool.cpp /tmp/3dstools/src/romfs.cpp -o "$APP_DIR/Contents/Resources/tools/3dsxtool"
+          clang++ -O2 -arch arm64 -arch x86_64 /tmp/3dstools/src/smdhtool.cpp /tmp/3dstools/src/lodepng/lodepng.cpp -o "$APP_DIR/Contents/Resources/tools/smdhtool"
+          chmod +x "$APP_DIR/Contents/Resources/tools/3dsxtool" "$APP_DIR/Contents/Resources/tools/smdhtool"
+
+          curl -fsSL https://www.gnu.org/licenses/gpl-3.0.txt -o "$APP_DIR/Contents/Resources/tools/LICENSE-GPLv3.txt"
+          cat > "$APP_DIR/Contents/Resources/tools/README-3dstools.txt" <<EOF
+          3dsxtool and smdhtool are external CLI packaging tools from devkitPro/3dstools (commit ${TOOLS_REV}),
+          licensed under the GNU General Public License v3.0 (see LICENSE-GPLv3.txt).
+          Source code: https://github.com/devkitPro/3dstools
+          EOF
+
+          codesign --force --deep --sign - "$APP_DIR"
+
+          cat > "$PKG_DIR/README-3DS.txt" <<'EOF'
+          Godot Engine — Nintendo 3DS Port (macOS Universal)
+          ==================================================
+
+          1. Extract this archive and move Godot-3DS.app wherever you like.
+          2. Because this community build is unsigned, macOS Gatekeeper may block it on first launch.
+             Run in Terminal:
+               xattr -cr /path/to/Godot-3DS.app
+          3. Launch Godot-3DS.app.
+          4. Install export templates:
+             Editor -> Manage Export Templates -> Install from File... -> select the .tpz file.
+          5. Export:
+             Project -> Export -> Add... -> Nintendo 3DS -> choose Template Profile -> Export Project.
+
+          3dsxtool and smdhtool are bundled inside Godot-3DS.app/Contents/Resources/tools/ and detected automatically.
+          EOF
+
+          (cd "$PKG_DIR" && zip -r -y -9 "../release_out/Godot_v${{ needs.version.outputs.file_ver }}_3ds_macos.universal.zip" "Godot-3DS.app" "README-3DS.txt")
+          ls -lh release_out/
+
+      - name: Upload macOS release ZIP
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-editor-macos
+          path: release_out/*.zip
+          retention-days: 30
+
+  publish-release:
+    name: Publish GitHub Release
+    needs: [version, package-tpz, editor-linux, editor-windows, editor-macos]
+    if: startsWith(github.ref, 'refs/tags/') || inputs.create_release == true
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Download release artifacts
+        uses: actions/download-artifact@v8
+        with:
+          pattern: release-*
+          path: dist
+          merge-multiple: true
+
+      - name: Generate SHA512 checksums
+        run: |
+          (cd dist && sha512sum * > SHA512-SUMS.txt)
+          ls -lh dist/
+          cat dist/SHA512-SUMS.txt
+
+      - name: Create Release Notes
+        run: |
+          cat > release_notes.md <<'EOF'
+          ## Godot Engine — Nintendo 3DS Port (${{ needs.version.outputs.file_ver }})
+
+          Prebuilt editors (with bundled `3dsxtool` & `smdhtool` auto-detected) and shared Nintendo 3DS export templates — no devkitPro installation required.
+
+          ### Quick Start
+          1. Download the **Editor** archive for your OS (`linux.x86_64.zip`, `win64.zip`, or `macos.universal.zip`) and the shared **`export_templates.tpz`**.
+          2. Extract the Editor archive (keep the `tools/` folder next to the binary; on macOS run `xattr -cr Godot-3DS.app` if Gatekeeper warns about an unsigned app).
+          3. In Godot, go to **Editor → Manage Export Templates → Install from File...** and select the `.tpz` file.
+          4. Go to **Project → Export → Add... → Nintendo 3DS**, choose a **Template Profile** (`3D Complete`, `3D Simple`, `2D Complete`, or `2D Simple`), and export your `.3dsx`!
+
+          ### Included Assets
+          - `Godot_v${{ needs.version.outputs.file_ver }}_3ds_linux.x86_64.zip` — Linux x86_64 editor + `tools/`
+          - `Godot_v${{ needs.version.outputs.file_ver }}_3ds_win64.zip` — Windows x86_64 editor + `tools/`
+          - `Godot_v${{ needs.version.outputs.file_ver }}_3ds_macos.universal.zip` — macOS Universal `.app` (Apple Silicon + Intel) + bundled `tools/`
+          - `Godot_v${{ needs.version.outputs.file_ver }}_3ds_export_templates.tpz` — All 4 Nintendo 3DS template profiles (`debug` & `release`)
+          - `SHA512-SUMS.txt` — Integrity checksums
+          EOF
+
+      - name: Create or Update GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.version.outputs.release_tag }}
+          IS_PRE: ${{ inputs.prerelease }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/* --clobber
+            gh release edit "$TAG" --notes-file release_notes.md
+          else
+            PRE_FLAG=""
+            if [ "$IS_PRE" = "true" ]; then
+              PRE_FLAG="--prerelease"
+            fi
+            gh release create "$TAG" dist/* --title "Godot ${{ needs.version.outputs.file_ver }} — Nintendo 3DS ($TAG)" --notes-file release_notes.md $PRE_FLAG
+          fi

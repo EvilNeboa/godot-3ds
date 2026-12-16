@@ -30,6 +30,7 @@
 
 #include "os_3ds.h"
 
+#include "core/version.h"
 #include "main/main.h"
 
 #include "n3ds_ctru.h"
@@ -137,7 +138,7 @@ int main(int argc, char *argv[]) {
 #endif
 
 	Result romfs_res = romfsInit();
-	printf("[Godot 3DS] Booting Godot 4.8...\n");
+	printf("[Godot 3DS] Booting Godot %s...\n", GODOT_VERSION_FULL_CONFIG);
 	printf("[Godot 3DS] romfsInit: 0x%08lx\n", (unsigned long)romfs_res);
 	{
 		char mem_line[96];

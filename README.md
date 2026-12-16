@@ -7,10 +7,10 @@ This fork adds a Nintendo 3DS homebrew platform backend (`platform/3ds/`) powere
 
 ### Prebuilt Releases (Quick Start — No Compilation Needed)
 
-Prebuilt editors for **Linux**, **Windows**, and **macOS** (with `3dsxtool` and `smdhtool` bundled and auto-detected) plus the shared Nintendo 3DS export templates (`.tpz`) are published on the [Releases](https://github.com/EvilNeboa/godot-3ds/releases) page:
+Prebuilt editors for **Linux** and **Windows** (with `3dsxtool` and `smdhtool` bundled and auto-detected) plus the shared Nintendo 3DS export templates (`.tpz`) are published on the [Releases](https://github.com/EvilNeboa/godot-3ds/releases) page *(macOS users can build the editor from source below and use the shared `.tpz`)*:
 
-1. Download the **Editor** archive for your OS (`linux.x86_64.zip`, `win64.zip`, or `macos.universal.zip`) and the shared **`export_templates.tpz`**.
-2. Extract the Editor archive (keep the `tools/` folder next to the editor executable; on **macOS**, run `xattr -cr Godot-3DS.app` if Gatekeeper blocks the unsigned app on first launch).
+1. Download the **Editor** archive for your OS (`linux.x86_64.zip` or `win64.zip`) and the shared **`export_templates.tpz`**.
+2. Extract the Editor archive (keep the `tools/` folder next to the editor executable).
 3. In Godot, open **Editor → Manage Export Templates → Install from File...** and select the `.tpz` file.
 4. Open **Project → Export → Add... → Nintendo 3DS**, select your **Template Profile** (`3D Complete`, `3D Simple`, `2D Complete`, or `2D Simple`), and click **Export Project** to generate a `.3dsx`.
 

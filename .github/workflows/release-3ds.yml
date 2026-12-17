@@ -66,7 +66,7 @@ jobs:
     name: 3DS Templates (${{ matrix.key }})
     runs-on: ubuntu-24.04
     container:
-      image: devkitpro/devkitarm:latest
+      image: mirror.gcr.io/devkitpro/devkitarm:latest
     timeout-minutes: 120
     strategy:
       fail-fast: false
